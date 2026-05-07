@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MB Electronics — Network Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;600&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<style>
+:root {
+  --bg:#07090f;--bg2:#0d1017;--bg3:#111520;--panel:#0e1119;
+  --border:#1c2235;--border2:#253050;
+  --accent:#3b82f6;--accent2:#60a5fa;
+  --green:#22d3a0;--red:#f43f5e;--yellow:#fbbf24;
+  --text:#cbd5e1;--text2:#94a3b8;--muted:#3d5070;
+  --mono:'IBM Plex Mono',monospace;--sans:'Syne',sans-serif;
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html{height:100%}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100%;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;background-image:radial-gradient(circle,rgba(59,130,246,.06) 1px,transparent 1px);background-size:28px 28px;pointer-events:none;z-index:0}
+.wrap{position:relative;z-index:1;display:flex;flex-direction:column;min-height:100vh}
+
+/* TOPBAR */
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:0 28px;height:58px;border-bottom:1px solid var(--border);background:rgba(7,9,15,.95);backdrop-filter:blur(12px);position:sticky;top:0;z-index:100}
+.brand{display:flex;align-items:center;gap:12px}
+.brand-mark{width:34px;height:34px;border-radius:8px;background:linear-gradient(135deg,var(--accent),#1d4ed8);display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:12px;font-weight:600;color:white;box-shadow:0 0 16px rgba(59,130,246,.35)}
+.brand-name{font-size:15px;font-weight:700;color:white}
+.brand-sub{font-family:var(--mono);font-size:10px;color:var(--accent2);letter-spacing:2px;text-transform:uppercase}
+.topbar-right{display:flex;align-items:center;gap:16px}
+.live-ind{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11px;color:var(--text2)}
+.ldot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);animation:blink 2s infinite}
+.ldot.off{background:var(--red);box-shadow:0 0 8px var(--red);animation:none}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+.clk{font-family:var(--mono);font-size:14px;color:var(--text2)}
+
+/* DB BANNER */
+.db-banner{background:linear-gradient(135deg,rgba(251,191,36,.08),rgba(251,191,36,.02));border-bottom:1px solid rgba(251,191,36,.25);padding:10px 28px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.db-banner.hidden{display:none}
+.db-banner span{font-size:13px;color:var(--yellow)}
+.db-banner strong{color:white}
+.db-inp{flex:1;min-width:280px;background:var(--bg2);border:1px solid rgba(251,191,36,.3);border-radius:7px;padding:7px 12px;color:var(--text);font-family:var(--mono);font-size:12px;outline:none}
+.db-inp:focus{border-color:var(--yellow)}
+.db-btn{padding:7px 18px;background:var(--yellow);border:none;border-radius:7px;color:#000;font-family:var(--sans);font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+
+/* STATS */
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--border);border-bottom:1px solid var(--border)}
+.stat-cell{background:var(--bg);padding:18px 24px;display:flex;align-items:center;gap:14px}
+.stat-icon{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0}
+.stat-label{font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:var(--muted);margin-bottom:4px}
+.stat-num{font-family:var(--mono);font-size:26px;line-height:1;transition:all .3s}
+.c-blue{color:var(--accent2)}.c-green{color:var(--green);text-shadow:0 0 10px rgba(34,211,160,.3)}
+.c-red{color:var(--red);text-shadow:0 0 10px rgba(244,63,94,.3)}.c-yellow{color:var(--yellow)}
+
+/* LAYOUT */
+.body-layout{display:grid;grid-template-columns:260px 1fr;flex:1}
+
+/* SIDEBAR */
+.sidebar{border-right:1px solid var(--border);display:flex;flex-direction:column;background:var(--bg)}
+.sidebar-section{border-bottom:1px solid var(--border)}
+.sidebar-head{padding:12px 16px;display:flex;align-items:center;justify-content:space-between;background:var(--bg2)}
+.sidebar-title{font-size:9px;font-weight:700;letter-spacing:2.5px;text-transform:uppercase;color:var(--muted)}
+.client-btn{display:flex;align-items:center;gap:10px;padding:10px 16px;background:none;border:none;border-left:2px solid transparent;width:100%;text-align:left;cursor:pointer;transition:background .15s;border-bottom:1px solid rgba(28,34,53,.5)}
+.client-btn:hover{background:rgba(59,130,246,.05)}
+.client-btn.active{background:rgba(59,130,246,.1);border-left-color:var(--accent)}
+.client-btn:last-child{border-bottom:none}
+.cav{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:13px;flex-shrink:0;background:var(--bg3);border:1px solid var(--border2)}
+.cinfo{flex:1;min-width:0}
+.cname{font-size:12px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmeta{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:2px}
+.cpill{font-family:var(--mono);font-size:9px;padding:2px 7px;border-radius:4px;font-weight:600}
+.alert-scroll{max-height:260px;overflow-y:auto}
+.alert-scroll::-webkit-scrollbar{width:3px}
+.alert-scroll::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+.alert-row{display:flex;align-items:flex-start;gap:9px;padding:9px 16px;border-bottom:1px solid rgba(28,34,53,.5);font-size:11px}
+.apip{width:6px;height:6px;border-radius:50%;flex-shrink:0;margin-top:3px}
+.apip.off{background:var(--red);box-shadow:0 0 5px var(--red)}.apip.on{background:var(--green)}
+.atime{font-family:var(--mono);color:var(--muted);white-space:nowrap}
+.atxt{color:var(--text2);line-height:1.4}
+.no-data{padding:16px;font-size:11px;color:var(--muted);text-align:center}
+
+/* MAIN */
+.main{display:flex;flex-direction:column;overflow:hidden}
+.main-toolbar{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--border);background:var(--bg);gap:12px;flex-wrap:wrap}
+.view-lbl{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:2px;color:var(--text2)}
+.btn-back{background:none;border:1px solid var(--border2);border-radius:6px;padding:5px 10px;color:var(--text2);font-size:11px;font-family:var(--sans);cursor:pointer}
+.btn-back:hover{border-color:var(--accent);color:var(--accent)}
+.crumb{color:var(--accent2);font-weight:600;font-size:12px}
+.filter-tabs{display:flex;gap:3px}
+.ftab{padding:5px 13px;border-radius:6px;border:1px solid var(--border2);background:none;color:var(--muted);font-size:11px;font-family:var(--sans);cursor:pointer;transition:all .15s}
+.ftab.active,.ftab:hover{border-color:var(--accent);color:var(--accent);background:rgba(59,130,246,.07)}
+.sbadge{font-family:var(--mono);font-size:10px;color:var(--muted);border:1px solid var(--border);border-radius:5px;padding:4px 9px}
+
+/* DEVICE AREA */
+.device-area{flex:1;overflow-y:auto;padding:18px 20px}
+.device-area::-webkit-scrollbar{width:4px}
+.device-area::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+.device-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.empty-grid{grid-column:1/-1;text-align:center;padding:60px 20px;color:var(--muted)}
+.empty-grid .egi{font-size:40px;opacity:.2;margin-bottom:12px}
+.empty-grid p{font-size:13px;line-height:1.8}
+
+/* DEVICE CARD */
+.dcard{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px;position:relative;overflow:hidden;transition:transform .2s,box-shadow .2s}
+.dcard:hover{transform:translateY(-2px);box-shadow:0 8px 28px rgba(0,0,0,.35)}
+.dcard.online{border-color:rgba(34,211,160,.2)}.dcard.offline{border-color:rgba(244,63,94,.25)}
+.dcard::before{content:'';position:absolute;top:0;left:0;right:0;height:2px}
+.dcard.online::before{background:var(--green);box-shadow:0 0 8px var(--green)}
+.dcard.offline::before{background:var(--red);box-shadow:0 0 6px var(--red);animation:flkr 2.5s infinite}
+.dcard.pending::before{background:var(--yellow)}
+@keyframes flkr{0%,100%{opacity:1}60%{opacity:.4}}
+.dcard-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px}
+.dnrow{flex:1;min-width:0}
+.dname{font-size:14px;font-weight:700;color:white;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
+.elbl{font-size:10px;opacity:0;transition:opacity .2s;cursor:pointer;color:var(--accent2);background:none;border:none;padding:0}
+.dcard:hover .elbl{opacity:1}
+.dip{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:3px}
+.schip{display:flex;align-items:center;gap:5px;padding:4px 9px;border-radius:20px;font-family:var(--mono);font-size:10px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;flex-shrink:0}
+.schip.online{background:rgba(34,211,160,.1);color:var(--green);border:1px solid rgba(34,211,160,.3)}
+.schip.offline{background:rgba(244,63,94,.1);color:var(--red);border:1px solid rgba(244,63,94,.3)}
+.schip.pending{background:rgba(251,191,36,.1);color:var(--yellow);border:1px solid rgba(251,191,36,.3)}
+.cdot{width:6px;height:6px;border-radius:50%;position:relative}
+.cdot.g{background:var(--green)}.cdot.r{background:var(--red)}.cdot.y{background:var(--yellow)}
+.cdot.g::after,.cdot.r::after{content:'';position:absolute;inset:-3px;border-radius:50%;animation:cpulse 1.8s infinite}
+.cdot.g::after{border:1px solid var(--green)}.cdot.r::after{border:1px solid var(--red);animation-duration:.9s}
+@keyframes cpulse{0%{transform:scale(1);opacity:.8}100%{transform:scale(2.4);opacity:0}}
+.dmeta{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px}
+.mbox{background:var(--bg2);border-radius:7px;padding:7px 9px}
+.mbox label{display:block;font-size:9px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:3px}
+.mbox span{font-family:var(--mono);font-size:11px;color:var(--text)}
+.utrack{height:3px;background:var(--bg2);border-radius:2px;overflow:hidden}
+.ufill{height:100%;border-radius:2px;transition:width .6s}
+.dacts{display:flex;gap:6px;margin-top:11px}
+.dact{flex:1;padding:6px;border:1px solid var(--border);border-radius:6px;background:none;color:var(--muted);font-size:10px;font-family:var(--sans);cursor:pointer;transition:all .15s;text-align:center}
+.dact:hover{border-color:var(--accent);color:var(--accent)}.dact.d:hover{border-color:var(--red);color:var(--red)}
+
+/* MODALS */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:500;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px)}
+.overlay.hidden{display:none}
+.modal{background:var(--bg3);border:1px solid var(--border2);border-radius:14px;padding:28px;width:420px;max-width:92vw;box-shadow:0 24px 60px rgba(0,0,0,.6)}
+.modal h2{font-size:16px;color:white;margin-bottom:6px}.modal p{font-size:13px;color:var(--text2);margin-bottom:20px;line-height:1.6}
+.field{margin-bottom:14px}.field label{display:block;font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:var(--muted);margin-bottom:6px}
+.field input{width:100%;background:var(--bg2);border:1px solid var(--border2);border-radius:8px;padding:9px 13px;color:var(--text);font-family:var(--mono);font-size:13px;outline:none;transition:border-color .2s}
+.field input:focus{border-color:var(--accent)}
+.mrow{display:flex;gap:8px;margin-top:4px}
+.btn-cancel{flex:1;padding:10px;border:1px solid var(--border2);border-radius:8px;background:none;color:var(--text2);font-family:var(--sans);font-size:13px;cursor:pointer}
+.btn-ok{flex:1;padding:10px;border:none;border-radius:8px;background:var(--accent);color:white;font-family:var(--sans);font-size:13px;font-weight:700;cursor:pointer}
+.btn-del{flex:1;padding:10px;border:none;border-radius:8px;background:var(--red);color:white;font-family:var(--sans);font-size:13px;font-weight:700;cursor:pointer}
+
+/* TOASTS */
+#toasts{position:fixed;bottom:20px;right:20px;z-index:1000;display:flex;flex-direction:column;gap:8px}
+.toast{background:var(--bg3);border:1px solid var(--border2);border-radius:10px;padding:12px 16px;font-size:12px;min-width:260px;max-width:340px;box-shadow:0 8px 24px rgba(0,0,0,.5);animation:tIn .25s ease;display:flex;align-items:center;gap:10px}
+.toast.off{border-color:rgba(244,63,94,.4)}.toast.on{border-color:rgba(34,211,160,.4)}.toast.info{border-color:rgba(59,130,246,.4)}
+@keyframes tIn{from{transform:translateX(110%);opacity:0}to{transform:translateX(0);opacity:1}}
+
+@media(max-width:800px){
+  .body-layout{grid-template-columns:1fr}
+  .sidebar{border-right:none;border-bottom:1px solid var(--border)}
+  .stats-row{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">MB</div>
+    <div><div class="brand-name">MB Electronics</div><div class="brand-sub">Network Monitor</div></div>
+  </div>
+  <div class="topbar-right">
+    <div class="live-ind"><div class="ldot off" id="ldot"></div><span id="ltxt">Conectando...</span></div>
+    <div class="clk" id="clock">--:--:--</div>
+  </div>
+</header>
+
+<div class="db-banner" id="db-banner">
+  <span>⚠ <strong>Último paso:</strong> pega la Database URL de Firebase para activar el monitor:</span>
+  <input class="db-inp" id="db-inp" placeholder="https://mb-electronics-monitor-default-rtdb.firebaseio.com">
+  <button class="db-btn" onclick="connectDB()">Conectar</button>
+</div>
+
+<div class="stats-row">
+  <div class="stat-cell"><div class="stat-icon" style="background:rgba(59,130,246,.1)">🖥️</div><div><div class="stat-label">Total Equipos</div><div class="stat-num c-blue" id="s-total">0</div></div></div>
+  <div class="stat-cell"><div class="stat-icon" style="background:rgba(34,211,160,.1)">📶</div><div><div class="stat-label">En Línea</div><div class="stat-num c-green" id="s-on">0</div></div></div>
+  <div class="stat-cell"><div class="stat-icon" style="background:rgba(244,63,94,.1)">🔴</div><div><div class="stat-label">Fuera de Línea</div><div class="stat-num c-red" id="s-off">0</div></div></div>
+  <div class="stat-cell"><div class="stat-icon" style="background:rgba(251,191,36,.1)">🏢</div><div><div class="stat-label">Clientes</div><div class="stat-num c-yellow" id="s-clients">0</div></div></div>
+</div>
+
+<div class="body-layout">
+  <aside class="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-head"><span class="sidebar-title">Clientes</span><span style="font-family:var(--mono);font-size:10px;color:var(--muted)" id="cc">0</span></div>
+      <div id="client-list"><div class="no-data">Sin clientes aún</div></div>
+    </div>
+    <div class="sidebar-section" style="flex:1">
+      <div class="sidebar-head"><span class="sidebar-title">Registro de Alertas</span><button onclick="clearAlerts()" style="background:none;border:none;color:var(--muted);font-size:10px;cursor:pointer;font-family:var(--sans)">limpiar</button></div>
+      <div class="alert-scroll" id="alert-log"><div class="no-data">Sin alertas aún</div></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="main-toolbar">
+      <div id="tleft"><span class="view-lbl">Todos los equipos</span></div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <div class="filter-tabs">
+          <button class="ftab active" onclick="setFilter('all',this)">Todos</button>
+          <button class="ftab" onclick="setFilter('online',this)">Online</button>
+          <button class="ftab" onclick="setFilter('offline',this)">Offline</button>
+        </div>
+        <div class="sbadge" id="sbadge">—</div>
+      </div>
+    </div>
+    <div class="device-area">
+      <div class="device-grid" id="dgrid">
+        <div class="empty-grid"><div class="egi">📡</div><p>Pega la Database URL arriba para conectar,<br>luego instala el agente en la red del cliente.</p></div>
+      </div>
+    </div>
+  </main>
+</div>
+</div>
+
+<div class="overlay hidden" id="mod-rename">
+  <div class="modal">
+    <h2>✏ Renombrar Equipo</h2>
+    <p>El nombre se guarda en tu navegador y no afecta la red.</p>
+    <div class="field"><label>IP</label><input type="text" id="r-ip" readonly style="color:var(--muted)"></div>
+    <div class="field"><label>Nombre personalizado</label><input type="text" id="r-name" placeholder="Ej: PC Recepción, Servidor..."></div>
+    <div class="mrow"><button class="btn-cancel" onclick="hide('mod-rename')">Cancelar</button><button class="btn-ok" onclick="saveRename()">Guardar</button></div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="mod-delete">
+  <div class="modal">
+    <h2>🗑 Ocultar Equipo</h2>
+    <p id="del-msg">¿Ocultar este equipo del dashboard?</p>
+    <div class="mrow"><button class="btn-cancel" onclick="hide('mod-delete')">Cancelar</button><button class="btn-del" onclick="confirmDelete()">Ocultar</button></div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+
+<script>
+// ── FIREBASE CONFIG (pre-configurado) ──
+const FB_CFG = {
+  apiKey:            "AIzaSyAJ8_aYKNMTOspZ5jt2TkcGDYY4GDaPSTI",
+  authDomain:        "mb-electronics-monitor.firebaseapp.com",
+  projectId:         "mb-electronics-monitor",
+  storageBucket:     "mb-electronics-monitor.firebasestorage.app",
+  messagingSenderId: "824094055019",
+  appId:             "1:824094055019:web:be089f2741d2f97313af2e"
+};
+
+let db=null, devices={};
+let names   = JSON.parse(localStorage.getItem('mb_names')  ||'{}');
+let alerts  = JSON.parse(localStorage.getItem('mb_alrts')  ||'[]');
+let filter  = 'all', activeClient = null;
+let renameT = null, deleteT = null;
+
+window.onload = () => {
+  setInterval(()=>{ document.getElementById('clock').textContent = new Date().toLocaleTimeString('es-PR',{hour12:false}); }, 1000);
+  setInterval(updateBadge, 6000);
+  const saved = localStorage.getItem('mb_dburl');
+  if (saved) connectDB(saved); else show('db-banner');
+  renderAlerts();
+};
+
+function connectDB(url) {
+  url = url || document.getElementById('db-inp').value.trim();
+  if (!url || !url.includes('firebaseio.com')) { toast('off','⚠ URL inválida — debe contener firebaseio.com'); return; }
+  try {
+    if (!firebase.apps.length) firebase.initializeApp({...FB_CFG, databaseURL: url});
+    db = firebase.database();
+    localStorage.setItem('mb_dburl', url);
+    hide('db-banner');
+    setLive(true);
+    toast('on','✅ Conectado. Escuchando agentes en tiempo real...');
+    listenDevices();
+  } catch(e) { setLive(false); toast('off','❌ Error Firebase: '+e.message); show('db-banner'); }
+}
+
+function listenDevices() {
+  db.ref('agents').on('value', snap => {
+    const data = snap.val()||{};
+    const nd = {};
+    Object.entries(data).forEach(([ck,cd]) => {
+      const cn = cd.client_name||ck;
+      Object.entries(cd.devices||{}).forEach(([ik,dev]) => {
+        const uid = ck+'__'+ik;
+        const prev = devices[uid];
+        const now  = dev.status||'unknown';
+        if (prev && prev.status !== now) {
+          const nm = dn(uid, dev.ip||ik);
+          if (now==='offline') { pushAlert('off',nm,cn); toast('off',`🔴 ${nm} (${cn}) se desconectó`); notif(`🔴 OFFLINE — ${nm}`,`Cliente: ${cn}`); }
+          else if (now==='online') { pushAlert('on',nm,cn); toast('on',`✅ ${nm} (${cn}) volvió online`); }
+        }
+        nd[uid] = {...dev, clientKey:ck, clientName:cn, uid};
+      });
+    });
+    devices = nd; renderAll();
+  });
+}
+
+function dn(uid,fb){ return names[uid]||fb||uid; }
+
+function renderAll(){ renderStats(); renderClients(); renderGrid(); }
+
+function renderStats(){
+  const all=Object.values(devices);
+  const on=all.filter(d=>d.status==='online').length;
+  const off=all.filter(d=>d.status==='offline').length;
+  const cl=[...new Set(all.map(d=>d.clientName))].length;
+  $('s-total',all.length); $('s-on',on); $('s-off',off); $('s-clients',cl);
+}
+
+function renderClients(){
+  const m={};
+  Object.values(devices).forEach(d=>{ if(!m[d.clientKey]) m[d.clientKey]={name:d.clientName,devs:[]}; m[d.clientKey].devs.push(d); });
+  const keys=Object.keys(m);
+  $('cc',keys.length);
+  if(!keys.length){ document.getElementById('client-list').innerHTML='<div class="no-data">Sin clientes aún</div>'; return; }
+  document.getElementById('client-list').innerHTML=keys.map(k=>{
+    const c=m[k]; const on=c.devs.filter(d=>d.status==='online').length; const off=c.devs.filter(d=>d.status==='offline').length;
+    const pc=off>0?'var(--red)':on>0?'var(--green)':'var(--muted)';
+    const pt=off>0?'⚠ ALERTA':'✓ OK';
+    return `<button class="client-btn ${activeClient===k?'active':''}" onclick="selClient('${k}')">
+      <div class="cav">🏢</div>
+      <div class="cinfo"><div class="cname">${c.name}</div><div class="cmeta">${c.devs.length} equipo(s) · ${on}↑ ${off}↓</div></div>
+      <span class="cpill" style="color:${pc};border:1px solid ${pc};background:rgba(0,0,0,.3)">${pt}</span>
+    </button>`;
+  }).join('');
+}
+
+function renderGrid(){
+  let list=Object.values(devices);
+  if(activeClient) list=list.filter(d=>d.clientKey===activeClient);
+  if(filter==='online') list=list.filter(d=>d.status==='online');
+  if(filter==='offline') list=list.filter(d=>d.status==='offline');
+
+  const tl=document.getElementById('tleft');
+  if(activeClient){
+    const cn=list[0]?.clientName||activeClient;
+    tl.innerHTML=`<button class="btn-back" onclick="selClient(null)">← Volver</button><span style="color:var(--muted);margin:0 6px">/</span><span class="crumb">${cn}</span>`;
+  } else { tl.innerHTML='<span class="view-lbl">Todos los equipos</span>'; }
+
+  const g=document.getElementById('dgrid');
+  if(!list.length){ g.innerHTML=`<div class="empty-grid"><div class="egi">🔍</div><p>No hay equipos${filter!=='all'?' <strong>'+filter+'</strong>':''} en esta vista.</p></div>`; return; }
+
+  g.innerHTML=list.map(d=>{
+    const uid=d.uid; const nm=dn(uid,d.ip||d.hostname||uid);
+    const st=d.status||'pending';
+    const dc=st==='online'?'g':st==='offline'?'r':'y';
+    const pct=d.uptime_pct!=null?Math.round(d.uptime_pct):null;
+    const bw=pct??0;
+    const bc=bw>80?'var(--green)':bw>50?'var(--yellow)':'var(--red)';
+    const last=d.last_seen?new Date(d.last_seen).toLocaleTimeString('es-PR',{hour:'2-digit',minute:'2-digit'}):'—';
+    const offs=d.offline_since?new Date(d.offline_since).toLocaleTimeString('es-PR',{hour:'2-digit',minute:'2-digit'}):'—';
+    const ip2=(d.ip||'').replace(/'/g,"\\'"); const nm2=nm.replace(/'/g,"\\'");
+    return `<div class="dcard ${st}">
+      <div class="dcard-head">
+        <div class="dnrow">
+          <div class="dname">🖥 ${nm}<button class="elbl" onclick="openRen('${uid}','${ip2}')">✏</button></div>
+          <div class="dip">${d.ip||'—'}${d.mac?' · '+d.mac:''}</div>
+        </div>
+        <div class="schip ${st}"><span class="cdot ${dc}"></span>${st==='online'?'Online':st==='offline'?'Offline':'—'}</div>
+      </div>
+      <div class="dmeta">
+        <div class="mbox"><label>Hostname</label><span title="${d.hostname||''}">${(d.hostname||'—').slice(0,18)}</span></div>
+        <div class="mbox"><label>Último visto</label><span>${last}</span></div>
+        <div class="mbox"><label>Uptime</label><span style="color:${pct!=null?bc:'var(--muted)'}">${pct!=null?pct+'%':'—'}</span></div>
+        <div class="mbox"><label>${st==='offline'?'Offline desde':'OS'}</label><span>${st==='offline'&&d.offline_since?offs:(d.os||'—')}</span></div>
+      </div>
+      <div class="utrack"><div class="ufill" style="width:${bw}%;background:${bc}"></div></div>
+      <div class="dacts">
+        <button class="dact" onclick="openRen('${uid}','${ip2}')">✏ Renombrar</button>
+        <button class="dact d" onclick="openDel('${uid}','${nm2}','${d.clientKey}')">🗑 Ocultar</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderAlerts(){
+  const el=document.getElementById('alert-log');
+  if(!alerts.length){ el.innerHTML='<div class="no-data">Sin alertas aún</div>'; return; }
+  el.innerHTML=alerts.slice(0,40).map(a=>{
+    const t=new Date(a.ts).toLocaleTimeString('es-PR',{hour:'2-digit',minute:'2-digit'});
+    return `<div class="alert-row"><span class="apip ${a.type}"></span><span class="atime">${t}</span><span class="atxt">${a.ip}<br>${a.client} — ${a.type==='off'?'desconectado':'online'}</span></div>`;
+  }).join('');
+}
+
+function updateBadge(){
+  const all=Object.values(devices); if(!all.length) return;
+  const mx=Math.max(...all.map(d=>d.last_seen?new Date(d.last_seen).getTime():0));
+  if(mx){ const s=Math.round((Date.now()-mx)/1000); $('sbadge',`actualizado hace ${s}s`); }
+}
+
+function selClient(k){ activeClient=k; renderClients(); renderGrid(); }
+function setFilter(f,btn){ filter=f; document.querySelectorAll('.ftab').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); renderGrid(); }
+
+function openRen(uid,ip){ renameT=uid; document.getElementById('r-ip').value=ip||uid; document.getElementById('r-name').value=names[uid]||''; show('mod-rename'); }
+function saveRename(){
+  const n=document.getElementById('r-name').value.trim(); if(!n){ toast('info','Escribe un nombre'); return; }
+  names[renameT]=n; localStorage.setItem('mb_names',JSON.stringify(names));
+  hide('mod-rename'); renderGrid(); toast('on',`✅ Guardado como "${n}"`);
+}
+
+function openDel(uid,nm,ck){ deleteT={uid,ck}; document.getElementById('del-msg').textContent=`¿Ocultar "${nm}" del dashboard?`; show('mod-delete'); }
+function confirmDelete(){
+  if(!deleteT||!db){ hide('mod-delete'); return; }
+  const ik=deleteT.uid.replace(deleteT.ck+'__','');
+  db.ref(`agents/${deleteT.ck}/devices/${ik}`).remove().catch(e=>toast('off','Error: '+e.message));
+  hide('mod-delete'); toast('info','🗑 Equipo ocultado');
+}
+
+function pushAlert(type,ip,client){ alerts.unshift({type,ip,client,ts:new Date().toISOString()}); if(alerts.length>100)alerts.pop(); localStorage.setItem('mb_alrts',JSON.stringify(alerts)); renderAlerts(); }
+function clearAlerts(){ alerts=[]; localStorage.setItem('mb_alrts',JSON.stringify(alerts)); renderAlerts(); }
+
+function notif(title,body){
+  if(!('Notification'in window))return;
+  if(Notification.permission==='granted') new Notification(title,{body});
+  else Notification.requestPermission().then(p=>{ if(p==='granted') new Notification(title,{body}); });
+}
+
+function show(id){ document.getElementById(id)?.classList.remove('hidden'); }
+function hide(id){ document.getElementById(id)?.classList.add('hidden'); }
+function $(id,v){ const el=document.getElementById(id); if(el)el.textContent=v; }
+function setLive(on){ document.getElementById('ldot').className='ldot'+(on?'':' off'); document.getElementById('ltxt').textContent=on?'En vivo':'Desconectado'; }
+function toast(type,msg){
+  const c=document.getElementById('toasts'); const t=document.createElement('div');
+  t.className=`toast ${type}`; t.textContent=msg; c.appendChild(t);
+  setTimeout(()=>{ t.style.opacity='0'; t.style.transition='opacity .3s'; setTimeout(()=>t.remove(),300); },3800);
+}
+</script>
+</body>
+</html>
