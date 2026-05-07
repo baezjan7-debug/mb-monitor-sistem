@@ -175,7 +175,7 @@ body::before{content:'';position:fixed;inset:0;background-image:radial-gradient(
   </div>
 </header>
 
-<div class="db-banner" id="db-banner">
+<div class="db-banner hidden" id="db-banner">
   <span>⚠ <strong>Último paso:</strong> pega la Database URL de Firebase para activar el monitor:</span>
   <input class="db-inp" id="db-inp" placeholder="https://mb-electronics-monitor-default-rtdb.firebaseio.com">
   <button class="db-btn" onclick="connectDB()">Conectar</button>
@@ -246,6 +246,7 @@ body::before{content:'';position:fixed;inset:0;background-image:radial-gradient(
 const FB_CFG = {
   apiKey:            "AIzaSyAJ8_aYKNMTOspZ5jt2TkcGDYY4GDaPSTI",
   authDomain:        "mb-electronics-monitor.firebaseapp.com",
+  databaseURL:       "https://mb-electronics-monitor-default-rtdb.firebaseio.com",
   projectId:         "mb-electronics-monitor",
   storageBucket:     "mb-electronics-monitor.firebasestorage.app",
   messagingSenderId: "824094055019",
@@ -261,8 +262,7 @@ let renameT = null, deleteT = null;
 window.onload = () => {
   setInterval(()=>{ document.getElementById('clock').textContent = new Date().toLocaleTimeString('es-PR',{hour12:false}); }, 1000);
   setInterval(updateBadge, 6000);
-  const saved = localStorage.getItem('mb_dburl');
-  if (saved) connectDB(saved); else show('db-banner');
+  connectDB("https://mb-electronics-monitor-default-rtdb.firebaseio.com");
   renderAlerts();
 };
 
