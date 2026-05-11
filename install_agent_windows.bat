@@ -11,10 +11,18 @@ echo  ║        Instalador de Servicio        ║
 echo  ╚══════════════════════════════════════╝
 echo.
 
-REM Verificar que Python está instalado
+REM Verificar que Python esta instalado
 python --version >nul 2>&1
 IF %ERRORLEVEL% NEQ 0 (
-    echo [ERROR] Python no encontrado. Descargalo de https://python.org
+    echo [ERROR] Python no encontrado.
+    echo.
+    echo Si tienes Windows 7, descarga Python 3.8 ^(ultima version compatible^):
+    echo https://www.python.org/ftp/python/3.8.10/python-3.8.10-amd64.exe
+    echo.
+    echo Si tienes Windows 10 u 11, descarga la version mas reciente:
+    echo https://python.org/downloads
+    echo.
+    echo IMPORTANTE: Durante la instalacion marca "Add Python to PATH"
     pause
     exit /b 1
 )

@@ -8,8 +8,26 @@ Compatible Windows y Linux.
 """
 
 import os, sys, re, json, socket, platform, subprocess, time, logging, urllib.request
+import ssl
 from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor, as_completed
+
+# ── Fix SSL para Windows 7 y sistemas con certificados desactualizados ──
+def create_ssl_context():
+    ctx = ssl.create_default_context()
+    # Si falla la verificacion de certificados (Windows 7), desactivarla
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    return ctx
+
+# Parchar urllib para usar nuestro contexto SSL
+_ssl_ctx = create_ssl_context()
+_orig_urlopen = urllib.request.urlopen
+def _safe_urlopen(url, *args, **kwargs):
+    if "context" not in kwargs:
+        kwargs["context"] = _ssl_ctx
+    return _orig_urlopen(url, *args, **kwargs)
+urllib.request.urlopen = _safe_urlopen
 
 # ─────────────────────────────────────────────
 FIREBASE_URL  = "https://mb-electronics-monitor-default-rtdb.firebaseio.com"
