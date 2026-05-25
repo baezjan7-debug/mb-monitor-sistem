@@ -182,6 +182,13 @@ body::before{content:'';position:fixed;inset:0;background-image:radial-gradient(
   <div class="topbar-right">
     <div class="live-ind"><div class="ldot off" id="ldot"></div><span id="ltxt">Conectando...</span></div>
     <div class="clk" id="clock">--:--:--</div>
+    <button id="notif-btn" onclick="handleNotifBtn()" style="
+      display:flex;align-items:center;gap:6px;
+      padding:7px 13px;border-radius:8px;
+      background:rgba(251,191,36,.15);border:1px solid rgba(251,191,36,.4);
+      color:#fbbf24;font-family:'Syne',sans-serif;font-size:11px;font-weight:600;
+      cursor:pointer;transition:all .2s;white-space:nowrap;
+    ">🔔 Activar alertas</button>
   </div>
 </header>
 
@@ -274,6 +281,9 @@ window.onload = () => {
   setInterval(updateBadge, 6000);
   connectDB("https://mb-electronics-monitor-default-rtdb.firebaseio.com");
   renderAlerts();
+
+  // Actualizar estado del boton de notificaciones
+  updateNotifBtn();
 };
 
 function connectDB(url) {
@@ -426,10 +436,120 @@ function confirmDelete(){
 function pushAlert(type,ip,client){ alerts.unshift({type,ip,client,ts:new Date().toISOString()}); if(alerts.length>100)alerts.pop(); localStorage.setItem('mb_alrts',JSON.stringify(alerts)); renderAlerts(); }
 function clearAlerts(){ alerts=[]; localStorage.setItem('mb_alrts',JSON.stringify(alerts)); renderAlerts(); }
 
-function notif(title,body){
-  if(!('Notification'in window))return;
-  if(Notification.permission==='granted') new Notification(title,{body});
-  else Notification.requestPermission().then(p=>{ if(p==='granted') new Notification(title,{body}); });
+// ── Push Notifications iOS Safari PWA ──
+function isIOS() {
+  return /iphone|ipad|ipod/i.test(navigator.userAgent);
+}
+function isPWA() {
+  return window.navigator.standalone === true ||
+         window.matchMedia('(display-mode: standalone)').matches;
+}
+
+function updateNotifBtn() {
+  const btn = document.getElementById('notif-btn');
+  if (!btn) return;
+  if (!('Notification' in window)) {
+    btn.style.display = 'none';
+    return;
+  }
+  if (Notification.permission === 'granted') {
+    btn.textContent = '🔔 Alertas ON';
+    btn.style.background = 'rgba(34,211,160,.15)';
+    btn.style.borderColor = 'rgba(34,211,160,.4)';
+    btn.style.color = '#22d3a0';
+  } else if (Notification.permission === 'denied') {
+    btn.textContent = '🔕 Bloqueado';
+    btn.style.background = 'rgba(244,63,94,.15)';
+    btn.style.borderColor = 'rgba(244,63,94,.4)';
+    btn.style.color = '#f43f5e';
+  } else {
+    btn.textContent = '🔔 Activar alertas';
+    btn.style.background = 'rgba(251,191,36,.15)';
+    btn.style.borderColor = 'rgba(251,191,36,.4)';
+    btn.style.color = '#fbbf24';
+  }
+}
+
+async function handleNotifBtn() {
+  if (!('Notification' in window)) {
+    showModal('Tu navegador no soporta notificaciones.');
+    return;
+  }
+
+  if (Notification.permission === 'denied') {
+    showModal('Las notificaciones están bloqueadas. Ve a Ajustes → MB Monitor → Notificaciones y actívalas.');
+    return;
+  }
+
+  if (Notification.permission === 'granted') {
+    toast('on', '🔔 Las notificaciones ya están activas');
+    notif('MB Electronics', 'Las notificaciones están funcionando ✅');
+    return;
+  }
+
+  // Si es iPhone y NO está en PWA mode, mostrar guía
+  if (isIOS() && !isPWA()) {
+    showIOSGuide();
+    return;
+  }
+
+  // Pedir permiso
+  try {
+    const perm = await Notification.requestPermission();
+    updateNotifBtn();
+    if (perm === 'granted') {
+      toast('on', '🔔 Notificaciones activadas');
+      setTimeout(() => notif('MB Electronics ✅', 'Las alertas están activas. Te avisaremos cuando un equipo se desconecte.'), 500);
+    } else {
+      toast('off', '⚠ Permiso denegado');
+    }
+  } catch(e) {
+    toast('off', 'Error: ' + e.message);
+  }
+}
+
+function showModal(msg) {
+  const el = document.createElement('div');
+  el.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;';
+  el.innerHTML = `<div style="background:#111520;border:1px solid #253050;border-radius:14px;padding:28px;max-width:320px;width:100%;font-family:'Syne',sans-serif;">
+    <div style="font-size:15px;font-weight:700;color:white;margin-bottom:12px;">Notificaciones</div>
+    <div style="font-size:13px;color:#94a3b8;line-height:1.7;margin-bottom:20px;">${msg}</div>
+    <button onclick="this.parentElement.parentElement.remove()" style="width:100%;padding:11px;background:#3b82f6;border:none;border-radius:8px;color:white;font-weight:700;font-size:13px;cursor:pointer;">Entendido</button>
+  </div>`;
+  document.body.appendChild(el);
+}
+
+function showIOSGuide() {
+  const el = document.createElement('div');
+  el.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9999;display:flex;align-items:flex-end;justify-content:center;padding:20px;';
+  el.innerHTML = `<div style="background:#111520;border:1px solid #253050;border-radius:16px;padding:24px;max-width:340px;width:100%;font-family:'Syne',sans-serif;margin-bottom:10px;">
+    <div style="font-size:17px;font-weight:700;color:white;margin-bottom:10px;">📲 Abre desde el ícono</div>
+    <div style="font-size:13px;color:#94a3b8;line-height:1.8;margin-bottom:18px;">
+      Para recibir notificaciones en iPhone tienes que abrir la app <strong style="color:white">desde el ícono en tu pantalla de inicio</strong>, no desde Safari.<br><br>
+      Si no tienes el ícono:<br>
+      1. Abre en Safari<br>
+      2. Toca <strong style="color:white">⬆ Compartir</strong><br>
+      3. <strong style="color:white">"Agregar a pantalla de inicio"</strong><br>
+      4. Abre desde el ícono y toca 🔔
+    </div>
+    <button onclick="this.parentElement.parentElement.remove()" style="width:100%;padding:12px;background:#3b82f6;border:none;border-radius:10px;color:white;font-weight:700;font-size:14px;cursor:pointer;">Entendido</button>
+  </div>`;
+  document.body.appendChild(el);
+}
+
+function notif(title, body) {
+  if (!('Notification' in window)) return;
+  if (Notification.permission !== 'granted') return;
+  try {
+    new Notification(title, {
+      body,
+      icon: document.querySelector('link[rel="apple-touch-icon"]')?.href || '',
+      tag: title,
+      renotify: true,
+    });
+  } catch(e) {
+    console.warn('Notif error:', e);
+  }
 }
 
 function show(id){ document.getElementById(id)?.classList.remove('hidden'); }
